@@ -1,5 +1,10 @@
 import { supabase } from '@/lib/supabase';
+import { Suspense } from 'react';
 import Link from 'next/link';
+import { cookies } from 'next/headers';
+import StatisticsView from '@/components/stats/StatisticsView';
+import StatsToggle from '@/components/stats/StatsToggle';
+import { parseRange } from '@/lib/callStats';
 import { normalizeRecordingUrl, isPlayableRecording } from '@/lib/recordingUrl';
 import { stageBadge, stageLabel } from '@/lib/stages';
 import { ListOrdered, PlayCircle } from 'lucide-react';
@@ -95,8 +100,11 @@ const COLUMNS = [
 export default async function AllCallsPage({
   searchParams,
 }: {
-  searchParams: { page?: string };
+  searchParams: { page?: string; range?: string };
 }) {
+  const range = parseRange(searchParams.range);
+  const rangeQuery = range === 'all' ? '' : `&range=${range}`;
+  const showStats = cookies().get('calls_stats')?.value !== 'hidden';
   const page = Math.max(1, parseInt(searchParams.page || '1', 10) || 1);
   const from = (page - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
@@ -176,7 +184,7 @@ export default async function AllCallsPage({
       <div className="flex gap-2">
         {page > 1 && (
           <Link
-            href={`/calls?page=${page - 1}`}
+            href={`/calls?page=${page - 1}${rangeQuery}`}
             className="px-3 py-1.5 rounded-lg text-sm bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
           >
             ← Prev
@@ -187,7 +195,7 @@ export default async function AllCallsPage({
           return (
             <Link
               key={p}
-              href={`/calls?page=${p}`}
+              href={`/calls?page=${p}${rangeQuery}`}
               className={`px-3 py-1.5 rounded-lg text-sm ${
                 p === page
                   ? 'bg-indigo-600 text-white'
@@ -200,7 +208,7 @@ export default async function AllCallsPage({
         })}
         {page < totalPages && (
           <Link
-            href={`/calls?page=${page + 1}`}
+            href={`/calls?page=${page + 1}${rangeQuery}`}
             className="px-3 py-1.5 rounded-lg text-sm bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
           >
             Next →
@@ -252,6 +260,19 @@ export default async function AllCallsPage({
         ))}
       </div>
 
+      <div className="mb-6">
+        <StatsToggle open={showStats} />
+        {showStats && (
+          <div className="mt-4">
+            {/* Its own boundary, so the call log doesn't wait for the statistics. */}
+            <Suspense fallback={<p className="text-sm text-slate-400">Loading statistics…</p>}>
+              <StatisticsView range={range} basePath="/calls" />
+            </Suspense>
+          </div>
+        )}
+      </div>
+
+      {showStats && <h2 className="text-lg font-bold text-slate-900 mb-3">Call log</h2>}
       {pagination && <div className="mb-4">{pagination}</div>}
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-x-auto">
